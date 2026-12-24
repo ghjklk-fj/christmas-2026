@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D 粒子圣诞树</title>
+    <style>
+        body { margin: 0; overflow: hidden; background-color: #000; }
+        canvas { display: block; }
+        #info {
+            position: absolute;
+            top: 20px;
+            width: 100%;
+            text-align: center;
+            color: #fff;
+            font-family: 'Arial', sans-serif;
+            font-size: 24px;
+            text-shadow: 0 0 10px #ff0000;
+            pointer-events: none;
+            z-index: 10;
+        }
+    </style>
+</head>
+<body>
+    <div id="info">🎄 拖拽旋转 · 滚轮缩放 🎄</div>
+    
+    <!-- 引入 Three.js 及后期处理、控制器模块 -->
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+                "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+            }
+        }
+    </script>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+        import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+        import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+        import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+
+        // 1. 基础场景设置
+        const scene = new THREE.Scene();
+        scene.fog = new THREE.FogExp2(0x000000, 0.002);
+
+        const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000);
+        camera.position.set(0, 15, 40);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(window.devicePixelRatio);
+        document.body.appendChild(renderer.domElement);
+
+        // 2. 交互控制器
+        const controls = new OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.05;
+        controls.autoRotate = true;
+        controls.autoRotateSpeed = 1.0;
+
+        // 3. 后期处理 (辉光效果)
+        const composer = new EffectComposer(renderer);
+        composer.addPass(new RenderPass(scene, camera));
+        const bloomPass = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 1.5, 0.4, 0.85);
+        bloomPass.threshold = 0;
+        bloomPass.strength = 1.2;
+        bloomPass.radius = 0.5;
+        composer.addPass(bloomPass);
+
+        // 4. 生成 3D 粒子圣诞树
+        const treeGroup = new THREE.Group();
+        scene.add(treeGroup);
+
+        const layers = 100; // 层数
+        const particlesPerLayer = 50; // 每层粒子数
+        const totalParticles = layers * particlesPerLayer;
+        
+        const positions = new Float32Array(totalParticles * 3);
+        const colors = new Float32Array(totalParticles * 3);
+        const color = new THREE.Color();
+
+        let idx = 0;
+        for (let i = 0; i < layers; i++) {
+            const y = (i / layers) * 30; // 高度
+            const radius = 15 * (1 - i / layers); // 半径随高度减小
+            
+            for (let j = 0; j < particlesPerLayer; j++) {
+                // 螺旋分布算法
+                const angle = (i * 0.1) + (j / particlesPerLayer) * Math.PI * 2;
+                const x = Math.cos(angle) * radius + (Math.random() - 0.5) * 1.5;
+                const z = Math.sin(angle) * radius + (Math.random() - 0.5) * 1.5;
+                
+                positions[idx * 3] = x;
+                positions[idx * 3 + 1] = y - 15; // 居中
+                positions[idx * 3 + 2] = z;
+
+                // 颜色渐变：底深绿 -> 中标准绿 -> 顶金色
+                if (i > layers - 5) {
+                    color.setHSL(0.13, 1.0, 0.6); // 顶部金色
+                } else {
+                    const hue = 0.33 + (Math.random() * 0.05); // 绿色系
+                    const lightness = 0.2 + (i / layers) * 0.4; // 越往上越亮
+                    color.setHSL(hue, 1.0, lightness);
+                }
+                
+                colors[idx * 3] = color.r;
+                colors[idx * 3 + 1] = color.g;
+                colors[idx * 3 + 2] = color.b;
+                idx++;
+            }
+        }
+
+        const treeGeometry = new THREE.BufferGeometry();
+        treeGeometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+        treeGeometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+
+        const treeMaterial = new THREE.PointsMaterial({
+            size: 0.3,
+            vertexColors: true,
+            transparent: true,
+            opacity: 0.9,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false
+        });
+
+        const treePoints = new THREE.Points(treeGeometry, treeMaterial);
+        treeGroup.add(treePoints);
+
+        // 5. 动态雪花系统
+        const snowCount = 2000;
+        const snowPositions = new Float32Array(snowCount * 3);
+        const snowSpeeds = new Float32Array(snowCount);
+
+        for (let i = 0; i < snowCount; i++) {
+            snowPositions[i * 3] = (Math.random() - 0.5) * 100;
+            snowPositions[i * 3 + 1] = Math.random() * 50;
+            snowPositions[i * 3 + 2] = (Math.random() - 0.5) * 100;
+            snowSpeeds[i] = Math.random() * 0.1 + 0.05;
+        }
+
+        const snowGeometry = new THREE.BufferGeometry();
+        snowGeometry.setAttribute('position', new THREE.BufferAttribute(snowPositions, 3));
+        const snowMaterial = new THREE.PointsMaterial({
+            size: 0.2,
+            color: 0xffffff,
+            transparent: true,
+            opacity: 0.6,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false
+        });
+        const snow = new THREE.Points(snowGeometry, snowMaterial);
+        scene.add(snow);
+
+        // 6. 动画循环
+        function animate() {
+            requestAnimationFrame(animate);
+
+            // 更新雪花位置
+            const positions = snow.geometry.attributes.position.array;
+            for (let i = 0; i < snowCount; i++) {
+                positions[i * 3 + 1] -= snowSpeeds[i]; // Y轴下落
+                if (positions[i * 3 + 1] < -20) {
+                    positions[i * 3 + 1] = 30; // 触底重置到顶部
+                    positions[i * 3] = (Math.random() - 0.5) * 100;
+                    positions[i * 3 + 2] = (Math.random() - 0.5) * 100;
+                }
+            }
+            snow.geometry.attributes.position.needsUpdate = true;
+
+            controls.update();
+            composer.render(); // 使用 composer 渲染以应用辉光
+        }
+
+        // 窗口大小自适应
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            composer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        animate();
+    </script>
+</body>
+</html>
